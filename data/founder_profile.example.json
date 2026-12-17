@@ -1,0 +1,12 @@
+{
+  "name": "Your Name",
+  "role": "Founder, YourStartup",
+  "intro": "I'm building YourStartup, which helps <who> do <what>.",
+  "offer": "I'd love 5 minutes next week to learn how you handle <problem>.",
+  "proof_points": ["Shipped X", "Built Y"],
+  "links": {"Website": "https://example.com"},
+  "cta": "Happy to work around your schedule.",
+  "calendar_link": "",
+  "target_signals": ["Hiring and Team Expansion", "Engineering Infrastructure Scaling"],
+  "subject": "Quick note for {company}"
+}

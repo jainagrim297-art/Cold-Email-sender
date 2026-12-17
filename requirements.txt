@@ -1,10 +1,8 @@
-# Web Automation & Scraping
-playwright==1.42.0
-playwright-stealth==1.0.6
-beautifulsoup4==4.12.3
-
-# Data Validation
-pydantic==2.6.4
-
-# Environment Management
-python-dotenv==1.0.1
+# Core (enough to run the whole agent with LLM_BACKEND=rules or ollama)
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+python-dotenv>=1.0
+dnspython>=2.4
+streamlit>=1.50
+# Optional browser fallback for discovery:  pip install playwright && playwright install chromium

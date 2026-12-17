@@ -15,7 +15,7 @@ import requests
 from urllib.parse import urlparse
 from dotenv import load_dotenv
 
-from scrapers.email_discovery import discover_email, extract_domain, GENERIC_HOSTS
+from src.scrapers.email_discovery import discover_email, extract_domain, GENERIC_HOSTS
 
 load_dotenv()
 

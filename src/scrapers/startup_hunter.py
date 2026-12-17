@@ -1,74 +1,73 @@
-import os
-import sys
-sys.stdout.reconfigure(encoding='utf-8')
-
-from playwright.sync_api import sync_playwright
-import csv
+"""Lead discovery: Show HN (Algolia API, Playwright fallback) + optional RSS feeds (LEAD_FEEDS) + your imported CSV."""
 import time
 
-# Get current script path for robust file handling
-BASE_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DATA_DIR = os.path.join(BASE_DIR, "data")
+import requests
 
-def run_discovery():
-    print("🔍 Initializing Discovery Agent...")
+from src import config as C
+from src.scrapers import sources
+
+MAX_LEADS = 25
+
+
+def _via_api() -> list[dict]:
+    r = requests.get("https://hn.algolia.com/api/v1/search_by_date", params={"tags": "show_hn", "hitsPerPage": 50}, timeout=15)
+    r.raise_for_status()
     leads = []
+    for h in r.json().get("hits", []):
+        url = h.get("url") or ""
+        if url.startswith("http") and "news.ycombinator" not in url:
+            leads.append({"Company": (h.get("title") or "").removeprefix("Show HN: ").strip(), "URL": url,
+                          "HN_URL": f"https://news.ycombinator.com/item?id={h['objectID']}"})
+        if len(leads) >= MAX_LEADS:
+            break
+    return leads
 
-    if not os.path.exists(DATA_DIR):
-        os.makedirs(DATA_DIR)
 
+def _via_playwright() -> list[dict]:
+    from playwright.sync_api import sync_playwright  # pip install playwright && playwright install chromium
+
+    leads = []
     with sync_playwright() as p:
-        # headless=True is faster for the actual implementation
         browser = p.chromium.launch(headless=True)
-        page = browser.new_page()
-
-        # 1. The Target: We are using Show HN as our hunting ground.
-        target_url = "https://news.ycombinator.com/show"
-        print(f"🌐 Surfing to {target_url}...")
         try:
-            page.goto(target_url, timeout=60000)
-            # Wait a few seconds for the page to fully load its JavaScript
-            time.sleep(3) 
-
-            # 2. The Extraction: We tell the script exactly what HTML to look for.
-            print("⛏️ Mining for startup URLs...")
-            
-            # We look for each story row — we need both the external link AND the HN discussion link
-            rows = page.locator("tr.athing").all()
-
-            for row in rows[:15]:
+            page = browser.new_page()
+            page.goto("https://news.ycombinator.com/show", timeout=60000)
+            time.sleep(2)
+            for row in page.locator("tr.athing").all()[:MAX_LEADS]:
                 try:
-                    title_el = row.locator(".titleline > a").first
-                    name = title_el.inner_text().strip()
-                    if name.startswith("Show HN: "):
-                        name = name.replace("Show HN: ", "")
-
-                    url = title_el.get_attribute("href")
-
-                    # The HN discussion link is in the next sibling <tr>
-                    item_id = row.get_attribute("id")
-                    hn_url = f"https://news.ycombinator.com/item?id={item_id}" if item_id else ""
-
+                    a = row.locator(".titleline > a").first
+                    url = a.get_attribute("href")
                     if url and url.startswith("http") and "news.ycombinator" not in url:
-                        leads.append({"Company": name, "URL": url, "HN_URL": hn_url})
-                        print(f"✅ Found Lead: {name}")
+                        leads.append({"Company": a.inner_text().strip().removeprefix("Show HN: "), "URL": url,
+                                      "HN_URL": f"https://news.ycombinator.com/item?id={row.get_attribute('id')}"})
                 except Exception:
                     continue
-        except Exception as e:
-            print(f"❌ Playwright Error: {e}")
         finally:
-            print("🚪 Closing browser...")
             browser.close()
+    return leads
 
-    # 3. Save to Database (CSV)
-    target_path = os.path.join(DATA_DIR, "target_leads.csv")
-    print(f"\n💾 Saving {len(leads)} fresh leads to {target_path}...")
-    with open(target_path, "w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=["Company", "URL", "HN_URL"])
-        writer.writeheader()
-        writer.writerows(leads)
 
-    print("🚀 Discovery Complete! The hunting phase is done.")
+def run_discovery() -> int:
+    print("🔍 Discovering fresh leads...")
+    hn = []
+    try:
+        hn = _via_api()
+    except Exception as e:
+        print(f"⚠️ HN API failed ({e}); trying browser fallback...")
+        try:
+            hn = _via_playwright()
+        except Exception as e2:
+            print(f"⚠️ Browser fallback failed: {e2}")
+    feeds = sources.fetch_feeds(C.LEAD_FEEDS) if C.LEAD_FEEDS else []
+    hiring = sources.fetch_hn_hiring() if C.HN_HIRING else []
+    leads = sources.merge(hiring, hn, feeds)      # hiring posts first: they carry the strongest intent
+    if not leads:
+        print("❌ No leads found (check network, or use: python -m src import-leads data/sample_leads.csv)")
+        return 0
+    sources.write_leads(leads)
+    print(f"💾 Saved {len(leads)} leads → {C.LEADS_CSV}  (hiring posts {len(hiring)}, Show HN {len(hn)}, feeds {len(feeds)})")
+    return len(leads)
+
 
 if __name__ == "__main__":
-    run_discovery()
+    run_discovery()

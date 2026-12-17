@@ -1,29 +1,11 @@
-import sys
-sys.stdout.reconfigure(encoding='utf-8')
-
+"""Smoke-test SMTP: sends one message to yourself."""
 import os
 import sys
-# Add src to python path so internal imports work
-sys.path.append(os.path.join(os.path.dirname(__file__), 'src'))
 
-from dotenv import load_dotenv
-
-# Let's import the email function you already built
-from src.main import send_cold_email
-
-def test_email():
-    load_dotenv(dotenv_path=".env")
-    
-    my_email = os.getenv("GMAIL_ADDRESS")
-    password = os.getenv("GMAIL_PASSWORD")
-    
-    if not password:
-        print("❌ Error: GMAIL_PASSWORD in .env is empty!")
-        print("   Please generate a Google App Password and put it in your .env file.")
-        return
-        
-    print(f"📧 Attempting to test SMTP engine for: {my_email}")
-    send_cold_email(my_email, "Test Startup Inc.", "Hiring")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from src import config as C
+from src.connectors import send_email
 
 if __name__ == "__main__":
-    test_email()
+    C.TEST_MODE = True
+    send_email(C.SMTP_USER, "SMTP test", "If you can read this, SMTP works.")

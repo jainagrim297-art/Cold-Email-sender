@@ -1,0 +1,8 @@
+# Optional: local TinyLlama + LoRA backend (and retraining via train.py)
+torch
+transformers
+peft
+trl
+datasets
+accelerate
+bitsandbytes
